@@ -1,0 +1,39 @@
+name: notice
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        required: true
+        type: choice
+        options: [open, close, test]
+permissions:
+  issues: write
+concurrency:
+  group: notice
+jobs:
+  notify:
+    if: github.event_name == 'workflow_dispatch' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      KIND: ${{ inputs.kind }}
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          open=$(gh issue list --state open --app github-actions --limit 50 --json number,title \
+            --jq '.[] | select(.title | startswith("[알림]")) | .number')
+          case "$KIND" in
+            open)
+              if [ -n "$open" ]; then exit 0; fi
+              gh issue create --title "[알림] 확인 필요" --body "@$OWNER 확인해 주세요." >/dev/null ;;
+            close)
+              for n in $open; do gh issue close "$n" >/dev/null 2>&1; done ;;
+            test)
+              url=$(gh issue create --title "[시험]" --body "@$OWNER 시험입니다.")
+              gh issue close "$url" >/dev/null 2>&1 ;;
+            *) exit 1 ;;
+          esac
